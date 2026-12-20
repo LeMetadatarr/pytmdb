@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1a1](https://github.com/LeMetadatarr/pytmdb/tree/0.1.1a1) (2026-12-20)
+
+[Full Changelog](https://github.com/LeMetadatarr/pytmdb/compare/0.1.0a3...0.1.1a1)
+
+**Merged pull requests:**
+
+- fix\(deps\): floor datasets at 4 in the hf extra [\#3](https://github.com/LeMetadatarr/pytmdb/pull/3) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.0a3](https://github.com/LeMetadatarr/pytmdb/tree/0.1.0a3) (2026-08-14)
 
 [Full Changelog](https://github.com/LeMetadatarr/pytmdb/compare/0.1.0a2...0.1.0a3)
