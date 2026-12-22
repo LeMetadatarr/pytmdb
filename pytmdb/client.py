@@ -25,7 +25,7 @@ class TMDBClient:
     def __init__(self, api_key: Optional[str] = None, user_agent: str = _USER_AGENT):
         import os
 
-        self.api_key = api_key or os.environ.get("TMDB_API_KEY", "")
+        self.api_key = api_key or os.environ.get("TMDB_API_KEY", "").strip()
         self._session = make_cf_session()
         try:
             self._session.headers["User-Agent"] = user_agent
