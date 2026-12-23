@@ -13,5 +13,6 @@ pytmdb reads film and TV data of TMDB. The [README](../README.md) has the instal
 | :--- | :--- |
 | [Keys](keys.md) | A key that works |
 | [Search films](client.md) | Films for a title |
+| [Errors](errors.md) | What a failed search raises |
 | [Harvest](harvest.md) | The catalogues as files |
 | [Dataset](dataset.md) | What each row holds |

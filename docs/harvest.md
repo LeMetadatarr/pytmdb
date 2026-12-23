@@ -48,4 +48,4 @@ print(TMDBMoviesSource(delay=0).run(Path("out"), limit=1))
 `python -m harvestkit.publish --name tmdb_movies --output datasets --license ID` publishes a file. It needs the extra `hf`, and you choose the licence.
 
 ---
-[← Prev](client.md) · [Home](index.md) · [Next →](dataset.md)
+[← Prev](errors.md) · [Home](index.md) · [Next →](dataset.md)

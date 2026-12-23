@@ -25,7 +25,7 @@ The extra `hf` installs the Hugging Face publisher. The extra `stealth` installs
 
 ## Example
 
-Each call needs a TMDB key, see [Keys](docs/keys.md). The key and the answer here are made up. With this key, TMDB gives no result and the example prints nothing. With a key of yours, it sends one search request.
+Each call needs a TMDB key, see [Keys](docs/keys.md). The key and the answer here are made up. With this key, TMDB refuses the request, and the call raises `AccessDenied`. With a key of yours, it sends one search request. A search that fails raises an error: see [Errors](docs/errors.md).
 
 ```python
 from pytmdb import TMDBClient
@@ -46,6 +46,7 @@ for film in client.search_movie("Made Up"):
 | [Index](docs/index.md) | The reading order |
 | [Keys](docs/keys.md) | Which key, and where it goes |
 | [Search films](docs/client.md) | `TMDBClient`, its results and its cache |
+| [Errors](docs/errors.md) | What a failed search raises |
 | [Harvest](docs/harvest.md) | The two catalogue sources |
 | [Dataset](docs/dataset.md) | The fields of the rows |
 

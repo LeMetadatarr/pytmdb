@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0a1](https://github.com/LeMetadatarr/pytmdb/tree/1.0.0a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/pytmdb/compare/0.1.4a2...1.0.0a1)
+
+**Breaking changes:**
+
+- fix!: raise the contract errors from the search client [\#9](https://github.com/LeMetadatarr/pytmdb/pull/9) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.4a2](https://github.com/LeMetadatarr/pytmdb/tree/0.1.4a2) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/pytmdb/compare/0.1.4a1...0.1.4a2)
