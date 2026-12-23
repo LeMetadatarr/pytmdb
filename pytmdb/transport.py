@@ -18,9 +18,10 @@ libraries' own sessions and are not covered here.
 Environment variables
 ---------------------
 ``PYTMDB_HTTP_CACHE``
-    Set to ``1`` or any non-empty string to enable disk caching.  May also be
-    set to an explicit cache directory path (e.g. ``/tmp/my_cache``); otherwise
-    ``~/.cache/pytmdb/http`` is used.
+    Set to ``1``, ``true``, ``yes`` or ``on``, in any case, to cache in
+    ``~/.cache/pytmdb/http``, or to the path of a directory (e.g.
+    ``/tmp/my_cache``).  Unset, empty, ``0``, ``false``, ``no`` and ``off``,
+    in any case, turn the cache off.
 
 ``PYTMDB_HTTP_CACHE_TTL``
     Cache TTL in seconds.  Defaults to ``86400`` (24 h).
@@ -198,9 +199,12 @@ def _purge_secrets(directory: Path) -> None:
 # Disk cache
 # ---------------------------------------------------------------------------
 
+_OFF = ("", "0", "false", "no", "off")
+
+
 def _resolve_dir(env_value: str) -> Path:
     v = env_value.strip()
-    if v and v not in ("1", "true", "yes", "on"):
+    if v.lower() not in _OFF + ("1", "true", "yes", "on"):
         return Path(v).expanduser()
     return _DEFAULT_CACHE_DIR
 
@@ -294,7 +298,7 @@ class DiskCache:
 def _cache_from_env() -> Optional[DiskCache]:
     """Build a :class:`DiskCache` from the environment, or ``None`` if off."""
     env = os.environ.get("PYTMDB_HTTP_CACHE", "").strip()
-    if not env:
+    if env.lower() in _OFF:
         return None
     ttl_raw = os.environ.get("PYTMDB_HTTP_CACHE_TTL", str(_DEFAULT_TTL)).strip()
     try:
@@ -361,7 +365,7 @@ class CachingRateLimitedAdapter(requests.adapters.HTTPAdapter):
         return response
 
 
-def make_cf_session():
+def make_cf_session(cache: bool = True):
     """Return an anti-bot session for hosts guarded by Cloudflare (TMDB has
     been observed behind Cloudflare from some networks).
 
@@ -373,36 +377,56 @@ def make_cf_session():
     try:
         from unblock_requests import CloudflareSession
     except ImportError:
-        return make_session()
+        return make_session(cache=cache)
+
+    disk = _cache_from_env() if cache else None
 
     class MaskedCloudflareSession(CloudflareSession):
         def request(self, method, url, **kwargs):
+            sent = None
             try:  # without curl_cffi, urllib3 sends and logs the request
-                _hide_from_log(self.prepare_request(requests.Request(
-                    method, url, params=kwargs.get("params"))).url)
+                sent = self.prepare_request(requests.Request(
+                    method, url, params=kwargs.get("params"), headers=kwargs.get("headers")))
+                _hide_from_log(sent.url)
             except (requests.RequestException, ValueError, TypeError):
                 pass  # the send below raises for it
+            # this session does not send through the caching adapter
+            cacheable = (disk is not None and sent is not None and not kwargs.get("stream")
+                         and method.upper() in ("GET", "HEAD"))
+            if cacheable:
+                authorization = sent.headers.get("Authorization")
+                hit = disk.get(method, sent.url, None, authorization)
+                if hit is not None:
+                    return hit
             response = super().request(method, url, **kwargs)
             for reply in (*response.history, response):
                 reply.url = _public_url(reply.url)  # raise_for_status quotes it
+            # a challenge page can come with status 200
+            if (cacheable and response.status_code == 200
+                    and "html" not in response.headers.get("Content-Type", "")):
+                disk.store(method, sent.url, None, response, authorization)
             return response
 
     return MaskedCloudflareSession()
 
 
-def make_session(rate_limits: Optional[Dict[str, float]] = None) -> requests.Session:
+def make_session(rate_limits: Optional[Dict[str, float]] = None,
+                 cache: bool = True) -> requests.Session:
     """Build a :class:`requests.Session` mounting :class:`CachingRateLimitedAdapter`
     on ``http://`` and ``https://``.
 
     *rate_limits* registers or overrides per-host minimum intervals (seconds) on
     the shared limiter, so a caller with a stricter policy (e.g. a token-scoped
     limit) can tighten a host without weakening it for others.
+
+    With *cache* off, the session does not use the HTTP cache of the
+    environment.
     """
     if rate_limits:
         for host, interval in rate_limits.items():
             _GLOBAL_LIMITER.set_interval(host, interval)
 
-    adapter = CachingRateLimitedAdapter(_GLOBAL_LIMITER, _cache_from_env())
+    adapter = CachingRateLimitedAdapter(_GLOBAL_LIMITER, _cache_from_env() if cache else None)
     session = requests.Session()
     session.mount("http://", adapter)
     session.mount("https://", adapter)
@@ -432,7 +456,7 @@ def clear() -> int:
 def info() -> dict:
     """Return a dict describing the current cache state."""
     env = os.environ.get("PYTMDB_HTTP_CACHE", "").strip()
-    d = _resolve_dir(env or "1")
+    d = _resolve_dir(env)
     files = list(d.glob("*.json")) if d.is_dir() else []
     ttl_raw = os.environ.get("PYTMDB_HTTP_CACHE_TTL", str(_DEFAULT_TTL)).strip()
     try:
@@ -441,7 +465,7 @@ def info() -> dict:
     except ValueError:
         ttl = _DEFAULT_TTL
     return {
-        "enabled": bool(env),
+        "enabled": env.lower() not in _OFF,
         "path": str(d),
         "ttl": ttl,
         "entries": len(files),

@@ -14,7 +14,7 @@ Two sources of [harvestkit](https://github.com/LeMetadatarr/harvestkit) read the
 | `tmdb_movies` | `/discover/movie`, without adult films | 1888 |
 | `tmdb_tv` | `/discover/tv`, series with a first air date | 1920 |
 
-Each year goes to the present one. TMDB gives at most 500 pages for one query, and the harvest stops there in each year. So a year with more than 10,000 titles is not whole: the least popular ones are missing, and the manifest still says complete. A request follows the last one after 0.25 seconds. The harvest does not use the stealth extra or the cache.
+Each year goes to the present one. TMDB gives at most 500 pages for one query, and the harvest stops there in each year. So a year with more than 10,000 titles is not whole: the least popular ones are missing, and the manifest still says complete. A request follows the last one after 0.25 seconds. The harvest uses the [stealth extra](client.md#the-stealth-extra) as the search does. It does not use the [HTTP cache](client.md#cache), so `--refresh` asks TMDB again.
 
 ```bash
 pytmdb-harvest --list
