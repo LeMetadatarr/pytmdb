@@ -1,45 +1,58 @@
 # pytmdb
+<!-- agent-hint
+covers: what the package does, install, one example, links
+source: pytmdb/__init__.py, pytmdb/client.py, pyproject.toml
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: docs/index.md
+-->
 
-2 TMDB (The Movie Database) catalog bulk harvesters grouped onto the
-[harvestkit](https://github.com/LeMetadatarr/harvestkit) resumable-harvest
-engine. Extracted from [metadatarr](https://github.com/TigreGotico/metadatarr)'s
-scraper collection into its own standalone package.
-
-Also ships a real-time query client (`from pytmdb import TMDBClient`) alongside the bulk harvesters.
-
-## Sources
-
-| Scraper | Registry name | Source |
-| --- | --- | --- |
-| `tmdb_movies` | `tmdb_movies` | TMDB `/discover/movie`, paginated year-by-year (requires `TMDB_API_KEY`) |
-| `tmdb_tv` | `tmdb_tv` | TMDB `/discover/tv`, paginated year-by-year (requires `TMDB_API_KEY`) |
+pytmdb searches films on [TMDB](https://www.themoviedb.org/) and collects its film and TV catalogues into JSONL files.
 
 ## Install
 
-```bash
-pip install pytmdb
-# or, for the HuggingFace publisher (via harvestkit):
-pip install "pytmdb[hf]"
-# or, for Cloudflare-guarded sources:
-pip install "pytmdb[stealth]"
-```
-
-## Usage
+Python 3.11 or later. The package is not on PyPI.
 
 ```bash
-# list every registered scraper
-pytmdb-harvest --list
-
-# harvest one source (resumable — safe to Ctrl-C and rerun)
-TMDB_API_KEY=xxx pytmdb-harvest tmdb_movies --output ~/.cache/metadatarr/scrapers/
+git clone https://github.com/LeMetadatarr/pytmdb
+cd pytmdb
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow .
 ```
 
-Every scraper is a `harvestkit.engine.Source` subclass: checkpoint/dedup/
-pagination/throttle are handled by the shared engine, each module only
-answers `initial_cursor()` and `fetch(cursor)`. See
-[harvestkit](https://github.com/LeMetadatarr/harvestkit) for the full engine
-API.
+The extra `hf` installs the Hugging Face publisher. The extra `stealth` installs `unblock_requests`, which the search client then uses: `uv pip install --prerelease=allow ".[hf,stealth]"`.
 
-## License
+## Example
 
-Apache-2.0
+Each call needs a TMDB key, see [Keys](docs/keys.md). The key and the answer here are made up. With this key, TMDB gives no result and the example prints nothing. With a key of yours, it sends one search request.
+
+```python
+from pytmdb import TMDBClient
+
+client = TMDBClient(api_key="dummy")
+for film in client.search_movie("Made Up"):
+    print(film.id, film.title, film.year)
+```
+
+```text
+1 Made Up 2001
+```
+
+## Documentation
+
+| Page | Content |
+| :--- | :--- |
+| [Index](docs/index.md) | The reading order |
+| [Keys](docs/keys.md) | Which key, and where it goes |
+| [Search films](docs/client.md) | `TMDBClient`, its results and its cache |
+| [Harvest](docs/harvest.md) | The two catalogue sources |
+| [Dataset](docs/dataset.md) | The fields of the rows |
+
+## Terms
+
+You are responsible for the terms of TMDB, which ask for attribution.
+
+## Licence
+
+Apache-2.0.
