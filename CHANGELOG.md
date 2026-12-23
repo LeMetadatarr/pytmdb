@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.1a1](https://github.com/LeMetadatarr/pytmdb/tree/1.0.1a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/pytmdb/compare/1.0.0a1...1.0.1a1)
+
+**Merged pull requests:**
+
+- fix: use the stealth extra in the harvest, and repair the HTTP cache [\#11](https://github.com/LeMetadatarr/pytmdb/pull/11) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.0a1](https://github.com/LeMetadatarr/pytmdb/tree/1.0.0a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/pytmdb/compare/0.1.4a2...1.0.0a1)
