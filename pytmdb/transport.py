@@ -18,10 +18,10 @@ libraries' own sessions and are not covered here.
 Environment variables
 ---------------------
 ``PYTMDB_HTTP_CACHE``
-    Set to ``1``, ``true``, ``yes`` or ``on`` to cache in
+    Set to ``1``, ``true``, ``yes`` or ``on``, in any case, to cache in
     ``~/.cache/pytmdb/http``, or to the path of a directory (e.g.
-    ``/tmp/my_cache``).  Unset, empty, ``0``, ``false``, ``no`` and ``off``
-    turn the cache off.
+    ``/tmp/my_cache``).  Unset, empty, ``0``, ``false``, ``no`` and ``off``,
+    in any case, turn the cache off.
 
 ``PYTMDB_HTTP_CACHE_TTL``
     Cache TTL in seconds.  Defaults to ``86400`` (24 h).
@@ -204,7 +204,7 @@ _OFF = ("", "0", "false", "no", "off")
 
 def _resolve_dir(env_value: str) -> Path:
     v = env_value.strip()
-    if v.lower() not in _OFF and v not in ("1", "true", "yes", "on"):
+    if v.lower() not in _OFF + ("1", "true", "yes", "on"):
         return Path(v).expanduser()
     return _DEFAULT_CACHE_DIR
 

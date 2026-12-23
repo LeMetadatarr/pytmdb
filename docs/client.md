@@ -27,7 +27,7 @@ With `unblock_requests` installed, the client and the harvest send their request
 
 ## Cache
 
-The cache is off. Set `PYTMDB_HTTP_CACHE` to `1`, `true`, `yes` or `on` for the folder `~/.cache/pytmdb/http`, or to another folder. Unset, empty, `0`, `false`, `no` and `off` turn the cache off. The search uses it, with and without the stealth extra. The harvest does not use it. With the stealth extra, a web page is not kept.
+The cache is off. Set `PYTMDB_HTTP_CACHE` to `1`, `true`, `yes` or `on`, in any case, for the folder `~/.cache/pytmdb/http`, or to another folder. Unset, empty, `0`, `false`, `no` and `off`, in any case, turn the cache off. The search uses it, with and without the stealth extra. The harvest does not use it. With the stealth extra, a web page is not kept.
 
 An answer with status 200 is used again for 24 hours. `PYTMDB_HTTP_CACHE_TTL` sets the number of seconds, and `0` keeps answers without a limit. `pytmdb.transport.info()` describes the cache and `clear()` deletes it.
 

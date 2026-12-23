@@ -93,7 +93,7 @@ def test_without_the_variable_nothing_is_cached(sent):
     assert len(sent) == 2
 
 
-@pytest.mark.parametrize("value", ["", "0", "false", "no", "off", "False", "OFF", " 0 "])
+@pytest.mark.parametrize("value", ["", "0", "false", "no", "off", "False", "FALSE", "OFF", " 0 "])
 def test_the_values_that_turn_the_cache_off(value, sent, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     default = tmp_path / "default"
@@ -109,3 +109,12 @@ def test_the_values_that_turn_the_cache_off(value, sent, monkeypatch, tmp_path):
     assert (state["enabled"], state["path"], state["entries"]) == (False, str(default), 1)
     assert transport.clear() == 1
     assert [p.name for p in tmp_path.iterdir()] == ["default"]
+
+
+@pytest.mark.parametrize("value", ["1", "TRUE", "Yes", "On"])
+def test_the_words_that_turn_the_cache_on_in_any_case(value, monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(transport, "_DEFAULT_CACHE_DIR", tmp_path / "default")
+    monkeypatch.setenv("PYTMDB_HTTP_CACHE", value)
+    assert transport.info()["path"] == str(tmp_path / "default")
+    assert transport._cache_from_env().directory == tmp_path / "default"
