@@ -1,7 +1,7 @@
 from typing import List, Optional, Tuple
 
 from .version import __version__
-from .transport import make_cf_session
+from .transport import make_cf_session, tmdb_auth
 
 # Canonical user-agent string for this client. Keeping this in one place
 # means a version bump doesn't need to touch the client constructor.
@@ -38,9 +38,10 @@ class TMDBClient:
     def _get(self, path: str, **params) -> Optional[dict]:
         if not self.api_key:
             return None
-        params["api_key"] = self.api_key
+        auth, headers = tmdb_auth(self.api_key)
         try:
-            r = self._session.get(f"{self.BASE}{path}", params=params, timeout=20)
+            r = self._session.get(f"{self.BASE}{path}", params={**params, **auth},
+                                  headers=headers, timeout=20)
             r.raise_for_status()
             return r.json()
         except Exception:

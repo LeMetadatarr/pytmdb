@@ -38,8 +38,8 @@ import threading
 import time
 from functools import lru_cache
 from pathlib import Path
-from typing import Callable, Dict, Optional
-from urllib.parse import urlsplit
+from typing import Callable, Dict, Optional, Tuple
+from urllib.parse import quote_plus, urlsplit
 
 import requests
 import requests.adapters
@@ -114,6 +114,44 @@ _SECRET_PARAM = re.compile(
 def _public_url(url: str) -> str:
     """*url* with its credential parameters masked, for logs and files."""
     return _SECRET_PARAM.sub(r"\1***", url)
+
+
+class _HideKeys(logging.Filter):
+    """Masks the keys that this package sends; a log line without one stays as
+    it is."""
+
+    pairs: frozenset = frozenset()  # "name=value", as in a URL
+
+    def filter(self, record):
+        message = masked = record.getMessage()
+        for pair in self.pairs:
+            name = pair.partition("=")[0]
+            masked = re.sub(re.escape(pair) + r"(?![^&;#\s'\"])", lambda m: f"{name}=***", masked)
+        if masked != message:
+            record.msg, record.args = masked, None
+        return True
+
+
+_LOG_FILTER = _HideKeys()
+
+
+def _hide_from_log(url: str) -> None:
+    """Keep the credential parameters of *url* out of the urllib3 log, which
+    prints the path of each request."""
+    pairs = {m.group(0)[1:] for m in _SECRET_PARAM.finditer(url)}
+    if pairs:
+        _LOG_FILTER.pairs |= pairs
+        logging.getLogger("urllib3.connectionpool").addFilter(_LOG_FILTER)  # once
+
+
+def tmdb_auth(key: str) -> Tuple[Dict[str, str], Dict[str, str]]:
+    """``(params, headers)`` that send *key* to TMDB. A v4 token (a JWT) goes
+    in the ``Authorization`` header; TMDB takes a v3 key only in the query."""
+    if key.startswith("eyJ") and key.count(".") == 2:
+        return {}, {"Authorization": f"Bearer {key}"}
+    if key:
+        _hide_from_log("?api_key=" + quote_plus(key))
+    return {"api_key": key}, {}
 
 
 # written after a complete purge, so later processes do not read every entry again
@@ -267,6 +305,7 @@ class CachingRateLimitedAdapter(requests.adapters.HTTPAdapter):
         super().__init__(**kwargs)
 
     def send(self, request, **kwargs):  # type: ignore[override]
+        _hide_from_log(request.url)
         host = urlsplit(request.url).netloc.lower()
         self._limiter.wait(host)
 
@@ -308,9 +347,16 @@ def make_cf_session():
     """
     try:
         from unblock_requests import CloudflareSession
-        return CloudflareSession()
     except ImportError:
         return make_session()
+
+    class MaskedCloudflareSession(CloudflareSession):
+        def request(self, method, url, **kwargs):
+            response = super().request(method, url, **kwargs)
+            response.url = _public_url(response.url)  # raise_for_status quotes it
+            return response
+
+    return MaskedCloudflareSession()
 
 
 def make_session(rate_limits: Optional[Dict[str, float]] = None) -> requests.Session:
