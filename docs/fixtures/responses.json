@@ -1,0 +1,44 @@
+[
+ {
+  "url": "https://api.themoviedb.org/3/search/movie",
+  "query": {
+   "query": "Made Up",
+   "page": 1,
+   "api_key": "dummy"
+  },
+  "status": 200,
+  "body": {
+   "results": [
+    {
+     "id": 1,
+     "title": "Made Up",
+     "release_date": "2001-05-04"
+    }
+   ]
+  }
+ },
+ {
+  "url": "https://api.themoviedb.org/3/discover/movie",
+  "query": {
+   "api_key": "dummy",
+   "language": "en-US",
+   "sort_by": "popularity.desc",
+   "primary_release_year": 1888,
+   "page": 1,
+   "include_adult": "false"
+  },
+  "status": 200,
+  "body": {
+   "total_pages": 1,
+   "results": [
+    {
+     "id": 2,
+     "title": "Old Film",
+     "genre_ids": [
+      18
+     ]
+    }
+   ]
+  }
+ }
+]
