@@ -332,3 +332,49 @@ def test_a_page_out_of_range_raises():
 def test_a_challenge_page_with_status_200_is_unreadable():
     error = raised("search", reply("<html>Just a moment</html>", 200, {"Content-Type": "text/html"}))
     assert isinstance(error, UnreadableReply)
+
+
+def test_scrub_cleans_the_next_request_and_the_raw_reply():
+    url = f"https://api.themoviedb.org/3/search/movie?api_key={KEY}"
+    held = reply(status=0)
+    held._next = requests.Request("GET", url, headers={"Authorization": f"Bearer {TOKEN}"}).prepare()
+    held.raw = type("Raw", (), {})()
+    held.raw._request_url = url
+    error = raised("search", requests.TooManyRedirects("loop", response=held))
+    assert KEY not in error.response._next.url and "Authorization" not in error.response._next.headers
+    assert KEY not in error.response.raw._request_url
+
+
+@pytest.mark.parametrize("kind", [requests.exceptions.InvalidProxyURL, requests.exceptions.InvalidURL,
+                                  requests.exceptions.MissingSchema])
+def test_a_bad_address_with_a_token_keeps_its_class(kind):
+    first = kind("bad address")
+    with pytest.raises(kind) as caught:
+        client(first, key=TOKEN).search_movie("x")
+    assert caught.value is first
+
+
+@pytest.mark.parametrize("status", [429, 500])
+def test_a_reply_without_headers_and_status_code(status):
+    class Bare:
+        def raise_for_status(self):
+            raise requests.HTTPError("refused", response=self)
+
+    error = raised("search", Bare())
+    assert isinstance(error, Unavailable) and error.status is None
+
+
+def test_a_retry_after_that_is_a_number(waits):
+    class Waits(requests.Response):
+        def raise_for_status(self):
+            raise requests.HTTPError("slow down", response=self)
+
+    held = Waits()
+    held.status_code, held.headers = 429, {"Retry-After": 99}
+    assert raised("search", held).retry_after == 99.0
+
+
+def test_errno_passes_through_copies():
+    error = raised("search", ConnectionResetError(104, "reset"))
+    for other in (pickle.loads(pickle.dumps(error)), copy.copy(error), copy.deepcopy(error)):
+        assert (other.errno, other.strerror, str(other)) == (104, "reset", str(error))
