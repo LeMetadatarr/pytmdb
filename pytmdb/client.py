@@ -1,5 +1,10 @@
+import logging
+import os
+import time
+from email.utils import parsedate_to_datetime
 from typing import List, Optional, Tuple
 
+from .errors import AccessDenied, UnreadableReply, also, refused, request_failed, scrub
 from .version import __version__
 from .transport import make_cf_session, tmdb_auth
 
@@ -8,6 +13,27 @@ from .transport import make_cf_session, tmdb_auth
 _USER_AGENT = f"pytmdb/{__version__}"
 
 from .models import TMDBMovie
+
+LOG = logging.getLogger("pytmdb.client")
+
+#: A 429 that asks for a longer wait than this raises at once.
+MAX_RETRY_WAIT = 60.0
+_ATTEMPTS = 3
+
+
+def _retry_after(response) -> Optional[float]:
+    """The ``Retry-After`` of *response* in seconds, given as such or as a date."""
+    value = response.headers.get("Retry-After")
+    if value is None:
+        return None
+    try:
+        seconds = float(value)
+        return None if seconds != seconds else max(seconds, 0.0)  # "nan"
+    except ValueError:
+        try:
+            return max(parsedate_to_datetime(value).timestamp() - time.time(), 0.0)
+        except (TypeError, ValueError, OverflowError):
+            return None
 
 
 class TMDBClient:
@@ -18,13 +44,17 @@ class TMDBClient:
     ``TMDB_API_KEY`` environment variable. Uses the same anti-bot transport
     (:func:`pytmdb.transport.make_cf_session`) as metadatarr's resolver
     provider this was extracted from.
+
+    A search gives an empty result only when TMDB has no match. A failure
+    raises a :class:`~pytmdb.errors.TMDBError`.
     """
 
     BASE = "https://api.themoviedb.org/3"
 
-    def __init__(self, api_key: Optional[str] = None, user_agent: str = _USER_AGENT):
-        import os
-
+    def __init__(self, api_key: Optional[str] = None, user_agent: str = _USER_AGENT,
+                 timeout: float = 20):
+        """*timeout* is the time limit of one request, in seconds."""
+        self.timeout = timeout
         self.api_key = api_key or os.environ.get("TMDB_API_KEY", "").strip()
         self._session = make_cf_session()
         try:
@@ -35,17 +65,35 @@ class TMDBClient:
     def is_available(self) -> bool:
         return bool(self.api_key)
 
-    def _get(self, path: str, **params) -> Optional[dict]:
+    def _get(self, path: str, **params):
+        """The JSON of *path*. A 429 with a short ``Retry-After`` is asked again."""
+        what = f"GET {path}"
         if not self.api_key:
-            return None
+            raise AccessDenied(f"{what}: no TMDB API key")
         auth, headers = tmdb_auth(self.api_key)
+        for attempt in range(1, _ATTEMPTS + 1):
+            try:
+                r = self._session.get(f"{self.BASE}{path}", params={**params, **auth},
+                                      headers=headers, timeout=self.timeout)
+            # RuntimeError: a stealth session that only got a block page
+            except (OSError, RuntimeError) as exc:
+                if isinstance(exc, ValueError):  # a malformed URL or header
+                    raise
+                raise request_failed(what, exc) from exc
+            try:
+                r.raise_for_status()
+                break
+            except OSError as exc:
+                wait = _retry_after(r) if r.status_code in (429, 503) else None
+                if r.status_code != 429 or wait is None or wait > MAX_RETRY_WAIT or attempt == _ATTEMPTS:
+                    raise refused(what, r, exc, wait) from exc
+                time.sleep(wait)
         try:
-            r = self._session.get(f"{self.BASE}{path}", params={**params, **auth},
-                                  headers=headers, timeout=20)
-            r.raise_for_status()
             return r.json()
-        except Exception:
-            return None
+        except (ValueError, RecursionError) as exc:  # huge integer, deep nesting
+            scrub(r)
+            raise also(UnreadableReply, type(exc))(f"{what}: the reply is not readable JSON",
+                                                   response=r) from exc
 
     # ------------------------------------------------------------------
     # Movie search
@@ -54,15 +102,17 @@ class TMDBClient:
     def search_movie(self, query: str, page: int = 1) -> List[TMDBMovie]:
         """Raw ``/search/movie`` results, in TMDB's own relevance order."""
         data = self._get("/search/movie", query=query, page=page)
-        if not data:
-            return []
-        results = data.get("results") or []
+        results = data.get("results") if isinstance(data, dict) else None
+        if not isinstance(results, list):
+            raise UnreadableReply("GET /search/movie: the reply holds no 'results' list")
         out = []
         for r in results:
             try:
                 out.append(TMDBMovie.model_validate(r))
-            except Exception:
-                continue
+            except ValueError as exc:
+                LOG.warning("skipped a search result that is no film: %s", exc)
+        if results and not out:
+            raise UnreadableReply("GET /search/movie: no result of the reply is a film")
         return out
 
     def best_match(self, title: str, year: Optional[int] = None) -> Optional[Tuple[TMDBMovie, float]]:

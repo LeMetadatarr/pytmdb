@@ -5,7 +5,7 @@
 engine. Extracted from [metadatarr](https://github.com/TigreGotico/metadatarr)'s
 scraper collection into its own standalone package.
 
-Also ships a real-time query client (`from pytmdb import TMDBClient`) alongside the bulk harvesters.
+Also ships a real-time query client (`from pytmdb import TMDBClient`) alongside the bulk harvesters. A search that fails raises an error: see [Errors](docs/errors.md).
 
 ## Sources
 

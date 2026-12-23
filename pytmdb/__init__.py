@@ -9,6 +9,8 @@ from pytmdb.version import __version__
 import pytmdb.harvest  # noqa: F401  (import for @register side effects)
 
 from pytmdb.client import TMDBClient
+from pytmdb.errors import AccessDenied, NotFound, TMDBError, Unavailable, UnreadableReply
 from pytmdb.models import TMDBMovie
 
-__all__ = ["__version__", "TMDBClient", "TMDBMovie"]
+__all__ = ["__version__", "AccessDenied", "NotFound", "TMDBClient", "TMDBError", "TMDBMovie",
+           "Unavailable", "UnreadableReply"]
