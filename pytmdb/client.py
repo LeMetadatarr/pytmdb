@@ -4,9 +4,11 @@ import time
 from email.utils import parsedate_to_datetime
 from typing import List, Optional, Tuple
 
+from requests.exceptions import InvalidHeader
+
 from .errors import AccessDenied, UnreadableReply, not_json, refused, request_failed
 from .version import __version__
-from .transport import make_cf_session, tmdb_auth
+from .transport import _public_url, make_cf_session, tmdb_auth
 
 # Canonical user-agent string for this client. Keeping this in one place
 # means a version bump doesn't need to touch the client constructor.
@@ -53,7 +55,7 @@ class TMDBClient:
                  timeout: float = 20):
         """*timeout* is the time limit of one request, in seconds."""
         self.timeout = timeout
-        self.api_key = api_key or os.environ.get("TMDB_API_KEY", "").strip()
+        self.api_key = (api_key or os.environ.get("TMDB_API_KEY", "")).strip()
         self._session = make_cf_session()
         try:
             self._session.headers["User-Agent"] = user_agent
@@ -74,12 +76,14 @@ class TMDBClient:
                 r = self._session.get(f"{self.BASE}{path}", params={**params, **auth},
                                       headers=headers, timeout=self.timeout)
             # RuntimeError: a stealth session that only got a block page
-            except (OSError, RuntimeError) as exc:
+            # ValueError: http.client raises UnicodeEncodeError for a header
+            except (OSError, RuntimeError, ValueError) as exc:
                 if isinstance(exc, ValueError):  # a malformed URL or header
-                    if self.api_key.strip() not in f"{exc}".replace("%0A", "").replace("%0D", ""):
-                        raise
-                    # the text quotes the header or the URL, with the key
-                    raise type(exc)(f"{what}: the key cannot be sent") from None
+                    if headers:  # the text can quote the token in any form
+                        raise InvalidHeader(f"{what}: the key cannot be sent") from None
+                    if _public_url(str(exc)) != str(exc):
+                        raise type(exc)(_public_url(str(exc))) from None
+                    raise
                 reply = getattr(exc, "response", None)
                 if (getattr(reply, "status_code", None) or 0) >= 400:  # raised by a hook
                     raise refused(what, reply, exc, _retry_after(reply)) from exc

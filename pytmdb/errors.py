@@ -74,12 +74,20 @@ def also(kind: type, error: type) -> type:
 
 
 def scrub(carrier) -> None:
-    """Take the key and the token out of the requests that *carrier*, an error
-    or a response, holds. A caller that logs or pickles it would see them."""
+    """Take the key and the token out of the requests and the replies that
+    *carrier*, an error or a response, holds. A caller that logs or pickles it
+    would see them."""
     response = getattr(carrier, "response", carrier)
     requests_held = [getattr(carrier, "request", None)]
     for reply in (response, *getattr(response, "history", [])):
         requests_held.append(getattr(reply, "request", None))
+        for name in ("url", "redirect_url"):
+            if isinstance(getattr(reply, name, None), str):
+                setattr(reply, name, _public_url(getattr(reply, name)))
+        headers = getattr(reply, "headers", None) or {}
+        for name in ("Location", "location"):
+            if headers.get(name):
+                headers[name] = _public_url(headers[name])
     for request in requests_held:
         if request is not None:
             if getattr(request, "url", None):

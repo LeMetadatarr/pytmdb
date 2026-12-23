@@ -16,7 +16,7 @@ You get a key in the API settings of your TMDB account. Set `TMDB_API_KEY`, or g
 
 TMDB takes a v3 key only in the address. Use a v4 token to keep the key out of addresses.
 
-The `urllib3` debug log shows a v3 key as `api_key=***`. A `requests` error of this package shows the address with the key masked. The `request.url` and the `__context__` of such an exception can still hold the key.
+The `urllib3` debug log shows a v3 key as `api_key=***`. An [error of the search](errors.md) holds no key. A `requests` error of the harvest shows the address with the key masked, but its `request.url` and `__context__` can still hold the key.
 
 ---
 [← Prev](index.md) · [Home](index.md) · [Next →](client.md)

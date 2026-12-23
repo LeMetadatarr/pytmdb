@@ -306,7 +306,8 @@ def test_no_address_of_a_reply_holds_the_key(kind):
 def test_a_token_that_cannot_be_sent_is_in_no_text(token):
     api = TMDBClient(api_key=token)
     api.BASE = "http://127.0.0.1:9"  # nothing listens: no request leaves the machine
-    with pytest.raises(requests.exceptions.InvalidHeader) as caught:
+    # curl_cffi sends such a header: the call then fails as an outage does
+    with pytest.raises((requests.exceptions.InvalidHeader, Unavailable)) as caught:
         api.search_movie("x")
     error = caught.value
     texts = [str(error), repr(error), "".join(traceback.format_exception(error)),
