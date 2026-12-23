@@ -61,6 +61,11 @@ TMDB_API_KEY=xxx pytmdb-harvest tmdb_movies --output ~/.cache/metadatarr/scraper
 TMDB_API_KEY=xxx pytmdb-harvest tmdb_tv --output ~/.cache/metadatarr/scrapers/
 ```
 
+`TMDB_API_KEY` takes a v3 key or a v4 token. A v4 token goes in the
+`Authorization` header. A v3 key goes in the query of the request, and the
+`urllib3` debug log shows it as `api_key=***`. The `request.url` and the
+`__context__` of a `requests` exception can still hold the key.
+
 The harvest is resumable. Stopping and rerunning the command continues from the last checkpoint kept in the output directory.
 
 You can also run a source directly in Python:

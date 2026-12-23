@@ -20,6 +20,8 @@ from typing import Any, Dict, List, Optional
 
 from harvestkit.engine import PaginatedJSONSource, register, run_cli
 
+from pytmdb.transport import tmdb_session_auth
+
 BASE = "https://api.themoviedb.org/3"
 START_YEAR = 1888
 END_YEAR = datetime.now().year
@@ -46,6 +48,7 @@ class TMDBMoviesSource(PaginatedJSONSource):
     def __init__(self, *, delay: Optional[float] = None) -> None:
         super().__init__(delay=delay)
         self.api_key = os.environ.get("TMDB_API_KEY", "").strip()
+        self._bearer: Optional[str] = None
 
     def initial_cursor(self) -> Dict[str, int]:
         return {"year": START_YEAR, "page": 1}
@@ -76,8 +79,9 @@ class TMDBMoviesSource(PaginatedJSONSource):
         if year > END_YEAR:
             return [], None
 
+        auth, self._bearer = tmdb_session_auth(self.session(), self.api_key, self._bearer)
         params = {
-            "api_key": self.api_key,
+            **auth,
             "language": "en-US",
             "sort_by": "popularity.desc",
             "primary_release_year": year,

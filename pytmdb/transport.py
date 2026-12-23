@@ -38,8 +38,8 @@ import threading
 import time
 from functools import lru_cache
 from pathlib import Path
-from typing import Callable, Dict, Optional
-from urllib.parse import urlsplit
+from typing import Callable, Dict, Optional, Tuple
+from urllib.parse import quote_plus, urlsplit
 
 import requests
 import requests.adapters
@@ -116,6 +116,51 @@ def _public_url(url: str) -> str:
     return _SECRET_PARAM.sub(r"\1***", url)
 
 
+class _HideKeys(logging.Filter):
+    """Masks the keys that this package sends; a log line without one stays as
+    it is."""
+
+    pairs: frozenset = frozenset()  # "name=value", as in a URL
+
+    def filter(self, record):
+        try:
+            message = masked = record.getMessage()
+        except Exception:
+            return True  # a malformed call is for the handler to report
+        for pair in self.pairs:
+            name = pair.partition("=")[0]
+            masked = re.sub(re.escape(pair) + r"(?![^&;#\s'\"])", lambda m: f"{name}=***", masked)
+        if masked != message:
+            record.msg, record.args = masked, None
+        return True
+
+
+_LOG_FILTER = _HideKeys()
+_LOG_LOCK = threading.Lock()
+# the loggers that print the path of a request
+_URL_LOGGERS = ("urllib3.connectionpool", "urllib3.util.retry")
+
+
+def _hide_from_log(url: str) -> None:
+    """Keep the credential parameters of *url* out of the urllib3 log."""
+    pairs = {m.group(0)[1:] for m in _SECRET_PARAM.finditer(url)}
+    if pairs:
+        with _LOG_LOCK:
+            _LOG_FILTER.pairs |= pairs
+        for name in _URL_LOGGERS:
+            logging.getLogger(name).addFilter(_LOG_FILTER)  # once
+
+
+def tmdb_auth(key: str) -> Tuple[Dict[str, str], Dict[str, str]]:
+    """``(params, headers)`` that send *key* to TMDB. A v4 token (a JWT) goes
+    in the ``Authorization`` header; TMDB takes a v3 key only in the query."""
+    if key.startswith("eyJ") and key.count(".") == 2:
+        return {}, {"Authorization": f"Bearer {key}"}
+    if key:
+        _hide_from_log("?api_key=" + quote_plus(key))
+    return {"api_key": key}, {}
+
+
 # written after a complete purge, so later processes do not read every entry again
 _PURGED_MARKER = ".secrets-purged"
 _ENTRY_NAME = re.compile(r"[0-9a-f]{40}")  # the name of a cache entry
@@ -160,12 +205,26 @@ def _resolve_dir(env_value: str) -> Path:
     return _DEFAULT_CACHE_DIR
 
 
-def _cache_key(method: str, url: str, body: Optional[bytes]) -> str:
+def tmdb_session_auth(session: requests.Session, key: str,
+                      sent: Optional[str]) -> Tuple[Dict[str, str], Optional[str]]:
+    """:func:`tmdb_auth` for a session that carries the header. *sent* is the
+    header set by the last call. Returns the parameters and the new header."""
+    params, headers = tmdb_auth(key)
+    if sent and session.headers.get("Authorization") == sent:
+        del session.headers["Authorization"]
+    session.headers.update(headers)
+    return params, headers.get("Authorization")
+
+
+def _cache_key(method: str, url: str, body: Optional[bytes],
+               authorization: Optional[str] = None) -> str:
     h = hashlib.sha1()
     h.update(method.upper().encode())
     h.update(url.encode())
     if body:
         h.update(body if isinstance(body, bytes) else str(body).encode())
+    if authorization:
+        h.update(authorization.encode())
     return h.hexdigest()
 
 
@@ -194,9 +253,10 @@ class DiskCache:
     def _path(self, key: str) -> Path:
         return self.directory / f"{key}.json"
 
-    def get(self, method: str, url: str, body: Optional[bytes]) -> Optional[requests.Response]:
+    def get(self, method: str, url: str, body: Optional[bytes],
+            authorization: Optional[str] = None) -> Optional[requests.Response]:
         _purge_secrets(self.directory)
-        path = self._path(_cache_key(method, url, body))
+        path = self._path(_cache_key(method, url, body, authorization))
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except Exception:
@@ -213,9 +273,10 @@ class DiskCache:
         return _make_response(data)
 
     def store(self, method: str, url: str, body: Optional[bytes],
-              response: requests.Response) -> None:
+              response: requests.Response,
+              authorization: Optional[str] = None) -> None:
         _purge_secrets(self.directory)
-        path = self._path(_cache_key(method, url, body))
+        path = self._path(_cache_key(method, url, body, authorization))
         try:
             entry = {
                 "ts": time.time(),
@@ -267,6 +328,7 @@ class CachingRateLimitedAdapter(requests.adapters.HTTPAdapter):
         super().__init__(**kwargs)
 
     def send(self, request, **kwargs):  # type: ignore[override]
+        _hide_from_log(request.url)
         host = urlsplit(request.url).netloc.lower()
         self._limiter.wait(host)
 
@@ -274,13 +336,15 @@ class CachingRateLimitedAdapter(requests.adapters.HTTPAdapter):
         if not cacheable:
             return self._send_masked(request, **kwargs)
 
-        hit = self._cache.get(request.method, request.url, request.body)
+        authorization = request.headers.get("Authorization")
+        hit = self._cache.get(request.method, request.url, request.body, authorization)
         if hit is not None:
             return hit
         LOG.debug("http_cache MISS %s", _public_url(request.url))
         response = self._send_masked(request, **kwargs)
         if response.status_code == 200:
-            self._cache.store(request.method, request.url, request.body, response)
+            self._cache.store(request.method, request.url, request.body, response,
+                              authorization)
         return response
 
     def _send_masked(self, request, **kwargs):
@@ -308,9 +372,22 @@ def make_cf_session():
     """
     try:
         from unblock_requests import CloudflareSession
-        return CloudflareSession()
     except ImportError:
         return make_session()
+
+    class MaskedCloudflareSession(CloudflareSession):
+        def request(self, method, url, **kwargs):
+            try:  # without curl_cffi, urllib3 sends and logs the request
+                _hide_from_log(self.prepare_request(requests.Request(
+                    method, url, params=kwargs.get("params"))).url)
+            except (requests.RequestException, ValueError, TypeError):
+                pass  # the send below raises for it
+            response = super().request(method, url, **kwargs)
+            for reply in (*response.history, response):
+                reply.url = _public_url(reply.url)  # raise_for_status quotes it
+            return response
+
+    return MaskedCloudflareSession()
 
 
 def make_session(rate_limits: Optional[Dict[str, float]] = None) -> requests.Session:
