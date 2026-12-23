@@ -11,7 +11,7 @@ import requests
 from pytmdb import TMDBClient
 from pytmdb.harvest.tmdb_movies import TMDBMoviesSource
 from pytmdb.harvest.tmdb_tv import TMDBTVSource
-from pytmdb.transport import DiskCache, make_cf_session, make_session
+from pytmdb.transport import make_cf_session, make_session
 
 KEY = "0123456789abcdef0123456789abcdef"  # a dummy v3 key
 TOKEN = "eyJkdW1teSI6MX0.eyJkdW1teSI6Mn0.ZHVtbXk"  # a dummy v4 token
@@ -131,9 +131,10 @@ def test_the_retry_log_holds_no_key(caplog):
     assert caplog.messages == ["Retry: /3?api_key=***"]
 
 
-def test_two_v4_tokens_do_not_share_a_cache_entry(server, tmp_path):
+def test_two_v4_tokens_do_not_share_a_cache_entry(server, tmp_path, monkeypatch):
     url, seen = server
-    session = make_session(cache=DiskCache(tmp_path, None))
+    monkeypatch.setenv("PYTMDB_HTTP_CACHE", str(tmp_path))
+    session = make_session()
     for token in ("eyJh.b.one", "eyJh.b.two", "eyJh.b.one"):
         session.get(f"{url}/3", headers={"Authorization": f"Bearer {token}"})
     assert [a for _, a in seen] == ["Bearer eyJh.b.one", "Bearer eyJh.b.two"]
