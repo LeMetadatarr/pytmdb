@@ -23,11 +23,11 @@ see: keys.md
 
 ## The stealth extra
 
-With `unblock_requests` installed, the client sends its requests through a `CloudflareSession`. Without it, the client uses a `requests` session of pytmdb.
+With `unblock_requests` installed, the client and the harvest send their requests through a `CloudflareSession`. Without it, they use a `requests` session of pytmdb.
 
 ## Cache
 
-The cache works only without the stealth extra. It is off. Set `PYTMDB_HTTP_CACHE` to `1` for the folder `~/.cache/pytmdb/http`, or to another folder. Unset it to turn the cache off: a value such as `0` names a folder.
+The cache is off. Set `PYTMDB_HTTP_CACHE` to `1`, `true`, `yes` or `on` for the folder `~/.cache/pytmdb/http`, or to another folder. Unset, empty, `0`, `false`, `no` and `off` turn the cache off. The search and the harvest use it, with and without the stealth extra. With the stealth extra, a web page is not kept.
 
 An answer with status 200 is used again for 24 hours. `PYTMDB_HTTP_CACHE_TTL` sets the number of seconds, and `0` keeps answers without a limit. `pytmdb.transport.info()` describes the cache and `clear()` deletes it.
 
