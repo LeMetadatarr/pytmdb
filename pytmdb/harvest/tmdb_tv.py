@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional
 
 from harvestkit.engine import PaginatedJSONSource, register, run_cli
 
-from pytmdb.transport import tmdb_session_auth
+from pytmdb.transport import make_cf_session, tmdb_session_auth
 
 BASE = "https://api.themoviedb.org/3"
 START_YEAR = 1920
@@ -45,6 +45,13 @@ class TMDBTVSource(PaginatedJSONSource):
         super().__init__(delay=delay)
         self.api_key = os.environ.get("TMDB_API_KEY", "").strip()
         self._bearer: Optional[str] = None
+
+    def session(self):
+        """The session of the client: stealth extra and HTTP cache."""
+        if self._session is None:
+            self._session = make_cf_session()
+            self._session.headers.update({"User-Agent": self.user_agent, "Accept": self.accept})
+        return self._session
 
     def initial_cursor(self) -> Dict[str, int]:
         return {"year": START_YEAR, "page": 1}
