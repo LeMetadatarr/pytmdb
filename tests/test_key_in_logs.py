@@ -133,7 +133,7 @@ def test_the_retry_log_holds_no_key(caplog):
 
 def test_two_v4_tokens_do_not_share_a_cache_entry(server, tmp_path):
     url, seen = server
-    session = make_session(cache=DiskCache(str(tmp_path), None))
+    session = make_session(cache=DiskCache(tmp_path, None))
     for token in ("eyJh.b.one", "eyJh.b.two", "eyJh.b.one"):
         session.get(f"{url}/3", headers={"Authorization": f"Bearer {token}"})
     assert [a for _, a in seen] == ["Bearer eyJh.b.one", "Bearer eyJh.b.two"]
