@@ -8,6 +8,7 @@ from unblock_requests import CloudflareSession
 from pytmdb import TMDBClient, transport
 from pytmdb.harvest.tmdb_movies import TMDBMoviesSource
 from pytmdb.harvest.tmdb_tv import TMDBTVSource
+from pytmdb.transport import DiskCache
 
 KEY = "0123456789abcdef0123456789abcdef"  # a dummy v3 key
 SOURCES = [TMDBMoviesSource, TMDBTVSource]
@@ -48,16 +49,23 @@ def sent(monkeypatch):
 
 
 @pytest.mark.parametrize("source", SOURCES)
-def test_a_harvest_uses_the_stealth_extra_and_the_cache(source, sent, monkeypatch, tmp_path):
+def test_a_harvest_sends_each_request_with_a_full_cache(source, sent, monkeypatch, tmp_path):
+    """``--refresh`` must ask TMDB again: the harvest has its own checkpoint."""
     monkeypatch.setenv("PYTMDB_HTTP_CACHE", str(tmp_path))
     harvest = source(delay=0)
     harvest.user_agent = "mine/1"
     assert isinstance(harvest.session(), CloudflareSession)
     first = harvest.fetch(harvest.initial_cursor())
     assert harvest.fetch(harvest.initial_cursor()) == first and first[0]
-    assert len(sent) == 1
+    assert len(sent) == 2 and not list(tmp_path.glob("*.json"))
     assert sent[0][1]["User-Agent"] == "mine/1" and sent[0][1]["Accept"] == "application/json"
-    assert not [p for p in tmp_path.glob("*.json") if KEY in p.read_text()]
+    # an entry of the same address is not replayed
+    url, params = sent[0][0], {"api_key": KEY, "language": "en-US", "sort_by": "popularity.desc",
+                               "page": 1, "include_adult": "false"}
+    full = requests.Request("GET", url, params=params).prepare().url
+    DiskCache(tmp_path, None).store("GET", full, None, reply(full))
+    harvest.session().get(url, params=params)
+    assert len(sent) == 3
 
 
 def test_the_client_uses_the_cache_with_the_stealth_extra(sent, monkeypatch, tmp_path):
