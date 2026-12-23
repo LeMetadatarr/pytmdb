@@ -40,7 +40,7 @@ stealth = ["unblock_requests>=0.4.4a1"]
 # and huggingface-hub 0.17.3. With the floor the same input is unsatisfiable and
 # the resolver names the conflict, which is the better failure.
 hf = ["datasets>=4", "huggingface_hub", "pyarrow"]
-test = ["pytest"]
+test = ["pytest", "unblock_requests>=0.4.4a1"]
 
 [project.scripts]
 pytmdb-harvest = "pytmdb.harvest:main"
