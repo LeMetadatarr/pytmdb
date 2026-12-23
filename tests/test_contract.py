@@ -276,3 +276,58 @@ def test_an_unreadable_json_reply_has_the_fields_of_a_decode_error():
 @pytest.mark.parametrize("value,seconds", [("1.5", None), ("1e3", None), (" 7 ", 7.0)])
 def test_retry_after_is_whole_seconds(value, seconds):
     assert raised("search", reply(status=503, headers={"Retry-After": value})).retry_after == seconds
+
+
+def held_url_reply(status=0):
+    """A reply as curl_cffi gives it, with the key in each address."""
+    url = f"https://api.themoviedb.org/3/search/movie?api_key={KEY}&query=x"
+    hop = requests.Response()
+    hop.status_code, hop.url = 302, url
+    hop.headers["Location"] = url
+    response = requests.Response()
+    response.status_code, response.url, response.history = status, url, [hop]
+    response.headers["Location"] = url
+    response.redirect_url = url
+    return response
+
+
+@pytest.mark.parametrize("kind", [requests.Timeout, requests.ConnectionError, requests.TooManyRedirects])
+def test_no_address_of_a_reply_holds_the_key(kind):
+    held = held_url_reply()
+    error = raised("search", kind("cut", response=held))
+    holds_no_key(error)
+    for reply_held in (error.response, *error.response.history, error.__cause__.response):
+        assert KEY not in reply_held.url and KEY not in str(dict(reply_held.headers))
+    assert KEY not in error.response.redirect_url
+
+
+@pytest.mark.parametrize("token", ["eyJhIjox\nfQ.eyJiIjoyfQ.c2ln", "eyJhIjoxfQ.eyJiIjoy€Q.c2ln",
+                                   "eyJhIjoxfQ.eyJiIjoyfQ.c2\r\nln"])
+def test_a_token_that_cannot_be_sent_is_in_no_text(token):
+    api = TMDBClient(api_key=token)
+    api.BASE = "http://127.0.0.1:9"  # nothing listens: no request leaves the machine
+    with pytest.raises(requests.exceptions.InvalidHeader) as caught:
+        api.search_movie("x")
+    error = caught.value
+    texts = [str(error), repr(error), "".join(traceback.format_exception(error)),
+             repr(pickle.dumps(error))]
+    assert not any("eyJ" in text for text in texts)
+
+
+@pytest.mark.parametrize("secret", [KEY, TOKEN])
+@pytest.mark.parametrize("key", [" {}", "{}\n", "\t{} \r\n"])
+def test_a_key_with_space_at_the_ends_is_sent_without_it(secret, key):
+    api = client(reply(SEARCH), key=key.format(secret))
+    assert api.search_movie("x")
+    sent = api.asked[0]
+    assert sent["params"].get("api_key", None) == (KEY if secret == KEY else None)
+    assert sent["headers"].get("Authorization", None) == (f"Bearer {TOKEN}" if secret == TOKEN else None)
+
+
+def test_a_page_out_of_range_raises():
+    assert raised("search", reply({"status_code": 22}, 400)).status == 400
+
+
+def test_a_challenge_page_with_status_200_is_unreadable():
+    error = raised("search", reply("<html>Just a moment</html>", 200, {"Content-Type": "text/html"}))
+    assert isinstance(error, UnreadableReply)
