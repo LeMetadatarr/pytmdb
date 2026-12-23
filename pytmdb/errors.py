@@ -60,10 +60,17 @@ def _restore(kind: type, error: type, args: tuple) -> BaseException:
 @lru_cache(maxsize=None)
 def also(kind: type, error: type) -> type:
     """*kind* as a subclass of *error* too, so ``except error`` catches it."""
+    # a class made here is not joined a second time: it could not be pickled
+    if "_joined" in error.__dict__:
+        return also(kind, error.__dict__["_joined"])
+
     def reduce(self):
         return _restore, (kind, error, self.args), self.__dict__
 
-    return type(kind.__name__, (kind, error), {"__reduce__": reduce})
+    try:
+        return type(kind.__name__, (kind, error), {"__reduce__": reduce, "_joined": error})
+    except TypeError:  # Python cannot join the two classes
+        return kind
 
 
 def scrub(carrier) -> None:
@@ -81,20 +88,44 @@ def scrub(carrier) -> None:
 
 
 def request_failed(what: str, exc: Exception) -> Unavailable:
-    """The error for a request that got no reply."""
+    """The error for a request that got no usable reply."""
     scrub(exc)
     text = str(exc)
     if _public_url(text) != text:
         exc.args = (_public_url(text),)
-    return also(Unavailable, type(exc))(f"{what}: {type(exc).__name__}",
-                                        request=getattr(exc, "request", None),
-                                        response=getattr(exc, "response", None))
+    reply = getattr(exc, "response", None)
+    status = getattr(reply, "status_code", None)
+    # curl_cffi gives 0 for no reply and 200 for a reply that was cut
+    error = also(Unavailable, type(exc))(
+        f"{what}: {type(exc).__name__}", request=getattr(exc, "request", None), response=reply,
+        status=status if isinstance(status, int) and status >= 300 else None)
+    for name in ("errno", "strerror", "code"):
+        if getattr(exc, name, None) is not None:
+            setattr(error, name, getattr(exc, name))
+    return error
 
 
 def refused(what: str, response, exc: Exception, retry_after: Optional[float]) -> Unavailable:
     """The error for a reply with an HTTP error status."""
-    scrub(response)
     status = response.status_code
-    denied = status in (401, 403) and "html" not in response.headers.get("Content-Type", "")
-    return also(AccessDenied if denied else Unavailable, type(exc))(
+    if isinstance(status, int) and status < 400:
+        return request_failed(what, exc)
+    scrub(response)
+    denied = status in (401, 403) and "html" not in (response.headers or {}).get("Content-Type", "")
+    error = also(AccessDenied if denied else Unavailable, type(exc))(
         f"{what}: HTTP {status}", status=status, response=response, retry_after=retry_after)
+    if getattr(exc, "code", None) is not None:  # curl_cffi
+        error.code = exc.code
+    return error
+
+
+def not_json(what: str, response, exc: Exception) -> UnreadableReply:
+    """The error for a reply that cannot be read as JSON."""
+    scrub(response)
+    error = also(UnreadableReply, type(exc))(f"{what}: the reply is not readable JSON",
+                                             response=response)
+    # what a JSONDecodeError tells a caller
+    for name in ("msg", "doc", "pos", "lineno", "colno"):
+        if hasattr(exc, name):
+            setattr(error, name, getattr(exc, name))
+    return error

@@ -4,7 +4,7 @@ import time
 from email.utils import parsedate_to_datetime
 from typing import List, Optional, Tuple
 
-from .errors import AccessDenied, UnreadableReply, also, refused, request_failed, scrub
+from .errors import AccessDenied, UnreadableReply, not_json, refused, request_failed
 from .version import __version__
 from .transport import make_cf_session, tmdb_auth
 
@@ -23,17 +23,15 @@ _ATTEMPTS = 3
 
 def _retry_after(response) -> Optional[float]:
     """The ``Retry-After`` of *response* in seconds, given as such or as a date."""
-    value = response.headers.get("Retry-After")
+    value = (response.headers or {}).get("Retry-After")
     if value is None:
         return None
+    if value.strip().isdecimal():
+        return float(value)
     try:
-        seconds = float(value)
-        return None if seconds != seconds else max(seconds, 0.0)  # "nan"
-    except ValueError:
-        try:
-            return max(parsedate_to_datetime(value).timestamp() - time.time(), 0.0)
-        except (TypeError, ValueError, OverflowError):
-            return None
+        return max(parsedate_to_datetime(value).timestamp() - time.time(), 0.0)
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 class TMDBClient:
@@ -78,7 +76,13 @@ class TMDBClient:
             # RuntimeError: a stealth session that only got a block page
             except (OSError, RuntimeError) as exc:
                 if isinstance(exc, ValueError):  # a malformed URL or header
-                    raise
+                    if self.api_key.strip() not in f"{exc}".replace("%0A", "").replace("%0D", ""):
+                        raise
+                    # the text quotes the header or the URL, with the key
+                    raise type(exc)(f"{what}: the key cannot be sent") from None
+                reply = getattr(exc, "response", None)
+                if (getattr(reply, "status_code", None) or 0) >= 400:  # raised by a hook
+                    raise refused(what, reply, exc, _retry_after(reply)) from exc
                 raise request_failed(what, exc) from exc
             try:
                 r.raise_for_status()
@@ -91,9 +95,9 @@ class TMDBClient:
         try:
             return r.json()
         except (ValueError, RecursionError) as exc:  # huge integer, deep nesting
-            scrub(r)
-            raise also(UnreadableReply, type(exc))(f"{what}: the reply is not readable JSON",
-                                                   response=r) from exc
+            raise not_json(what, r, exc) from exc
+        except OSError as exc:  # a streaming session: the body breaks while it is read
+            raise request_failed(what, exc) from exc
 
     # ------------------------------------------------------------------
     # Movie search
