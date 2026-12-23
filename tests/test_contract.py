@@ -9,6 +9,8 @@ import traceback
 import pytest
 import requests
 
+import pytmdb.errors
+
 from pytmdb import AccessDenied, TMDBClient, TMDBError, Unavailable, UnreadableReply
 
 KEY = "0123456789abcdef0123456789abcdef"  # a dummy v3 key
@@ -185,3 +187,92 @@ def test_damaged_replies_give_a_result_or_an_error_of_the_package():
             pass
         except Exception as exc:
             raise AssertionError(f"reply {number}: {exc!r}: {damaged}") from exc
+
+
+def fail(error):
+    return client(error)
+
+
+@pytest.mark.parametrize("secret", [TOKEN, KEY])
+@pytest.mark.parametrize("end", ["\n", "\r\n"])
+def test_a_key_with_a_line_break_is_in_no_text(secret, end):
+    api = TMDBClient(api_key=secret + end)
+    api.BASE = "http://127.0.0.1:9"  # nothing listens: no request leaves the machine
+    with pytest.raises((ValueError, TMDBError)) as caught:
+        api.search_movie("x")
+    error = caught.value
+    texts = [str(error), repr(error), "".join(traceback.format_exception(error)),
+             repr(pickle.dumps(error))]
+    assert not any(secret in text for text in texts)
+
+
+def test_a_session_that_raises_a_package_error_gives_one_that_pickles():
+    error = raised("search", pytmdb.errors.also(Unavailable, requests.Timeout)("inner"))
+    assert isinstance(error, requests.Timeout)
+    assert type(pickle.loads(pickle.dumps(error))) is type(error)
+
+
+def test_a_base_that_python_cannot_join_is_left_out():
+    assert pytmdb.errors.also(Unavailable, UnicodeDecodeError) is Unavailable
+
+
+def test_errno_and_code_are_kept():
+    first = ConnectionResetError(104, "reset")
+    first.code = 56
+    error = raised("search", first)
+    assert (error.errno, error.strerror, error.code) == (104, "reset", 56)
+
+
+@pytest.mark.parametrize("status,kind", [(302, Unavailable), (401, AccessDenied), (500, Unavailable)])
+def test_an_error_of_get_that_carries_a_reply_keeps_it(status, kind):
+    held = reply(status=status)
+    error = raised("search", requests.HTTPError("hook", response=held))
+    assert isinstance(error, kind) and error.status == status and error.response is held
+    holds_no_key(error)
+
+
+@pytest.mark.parametrize("status", [0, 200])
+def test_a_transport_error_with_a_reply_below_400_has_no_status(status):
+    class Refused(requests.Response):
+        def raise_for_status(self):
+            raise requests.HTTPError("cut", response=self)
+
+    held = Refused()
+    held.status_code = status
+    error = raised("search", held)
+    assert isinstance(error, Unavailable) and error.status is None and f"HTTP {status}" not in str(error)
+
+
+def test_a_reply_without_headers():
+    class Bare(requests.Response):
+        def raise_for_status(self):
+            raise requests.HTTPError("refused", response=self)
+
+    held = Bare()
+    held.status_code, held.headers = 429, None
+    assert raised("search", held).status == 429
+
+
+@pytest.mark.parametrize("cause", [requests.exceptions.ChunkedEncodingError, requests.ConnectionError])
+def test_a_body_that_breaks_is_unavailable(cause):
+    first = cause("cut")
+
+    class Cut(requests.Response):
+        def json(self, **kwargs):
+            raise first
+
+    held = Cut()
+    held.status_code = 200
+    error = raised("search", held)
+    assert isinstance(error, Unavailable) and isinstance(error, cause) and error.__cause__ is first
+
+
+def test_an_unreadable_json_reply_has_the_fields_of_a_decode_error():
+    error = raised("search", reply("{oops"))
+    assert error.msg and error.doc == "{oops" and error.pos == 1
+    assert pickle.loads(pickle.dumps(error)).pos == 1
+
+
+@pytest.mark.parametrize("value,seconds", [("1.5", None), ("1e3", None), (" 7 ", 7.0)])
+def test_retry_after_is_whole_seconds(value, seconds):
+    assert raised("search", reply(status=503, headers={"Retry-After": value})).retry_after == seconds
