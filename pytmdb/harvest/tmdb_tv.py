@@ -41,7 +41,7 @@ class TMDBTVSource(PaginatedJSONSource):
 
     def __init__(self, *, delay: Optional[float] = None) -> None:
         super().__init__(delay=delay)
-        self.api_key = os.environ.get("TMDB_API_KEY", "")
+        self.api_key = os.environ.get("TMDB_API_KEY", "").strip()
 
     def initial_cursor(self) -> Dict[str, int]:
         return {"year": START_YEAR, "page": 1}
