@@ -365,7 +365,7 @@ class CachingRateLimitedAdapter(requests.adapters.HTTPAdapter):
         return response
 
 
-def make_cf_session():
+def make_cf_session(cache: bool = True):
     """Return an anti-bot session for hosts guarded by Cloudflare (TMDB has
     been observed behind Cloudflare from some networks).
 
@@ -377,9 +377,9 @@ def make_cf_session():
     try:
         from unblock_requests import CloudflareSession
     except ImportError:
-        return make_session()
+        return make_session(cache=cache)
 
-    cache = _cache_from_env()
+    disk = _cache_from_env() if cache else None
 
     class MaskedCloudflareSession(CloudflareSession):
         def request(self, method, url, **kwargs):
@@ -391,11 +391,11 @@ def make_cf_session():
             except (requests.RequestException, ValueError, TypeError):
                 pass  # the send below raises for it
             # this session does not send through the caching adapter
-            cacheable = (cache is not None and sent is not None and not kwargs.get("stream")
+            cacheable = (disk is not None and sent is not None and not kwargs.get("stream")
                          and method.upper() in ("GET", "HEAD"))
             if cacheable:
                 authorization = sent.headers.get("Authorization")
-                hit = cache.get(method, sent.url, None, authorization)
+                hit = disk.get(method, sent.url, None, authorization)
                 if hit is not None:
                     return hit
             response = super().request(method, url, **kwargs)
@@ -404,25 +404,29 @@ def make_cf_session():
             # a challenge page can come with status 200
             if (cacheable and response.status_code == 200
                     and "html" not in response.headers.get("Content-Type", "")):
-                cache.store(method, sent.url, None, response, authorization)
+                disk.store(method, sent.url, None, response, authorization)
             return response
 
     return MaskedCloudflareSession()
 
 
-def make_session(rate_limits: Optional[Dict[str, float]] = None) -> requests.Session:
+def make_session(rate_limits: Optional[Dict[str, float]] = None,
+                 cache: bool = True) -> requests.Session:
     """Build a :class:`requests.Session` mounting :class:`CachingRateLimitedAdapter`
     on ``http://`` and ``https://``.
 
     *rate_limits* registers or overrides per-host minimum intervals (seconds) on
     the shared limiter, so a caller with a stricter policy (e.g. a token-scoped
     limit) can tighten a host without weakening it for others.
+
+    With *cache* off, the session does not use the HTTP cache of the
+    environment.
     """
     if rate_limits:
         for host, interval in rate_limits.items():
             _GLOBAL_LIMITER.set_interval(host, interval)
 
-    adapter = CachingRateLimitedAdapter(_GLOBAL_LIMITER, _cache_from_env())
+    adapter = CachingRateLimitedAdapter(_GLOBAL_LIMITER, _cache_from_env() if cache else None)
     session = requests.Session()
     session.mount("http://", adapter)
     session.mount("https://", adapter)

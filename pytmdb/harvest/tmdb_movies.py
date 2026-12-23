@@ -51,9 +51,10 @@ class TMDBMoviesSource(PaginatedJSONSource):
         self._bearer: Optional[str] = None
 
     def session(self):
-        """The session of the client: stealth extra and HTTP cache."""
+        """The session of the client, without the HTTP cache: the harvest has
+        its own checkpoint, and ``--refresh`` must ask again."""
         if self._session is None:
-            self._session = make_cf_session()
+            self._session = make_cf_session(cache=False)
             self._session.headers.update({"User-Agent": self.user_agent, "Accept": self.accept})
         return self._session
 
