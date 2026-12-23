@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.4a1](https://github.com/LeMetadatarr/pytmdb/tree/0.1.4a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/pytmdb/compare/0.1.3a1...0.1.4a1)
+
+**Merged pull requests:**
+
+- fix: keep the API key out of the debug log and error texts [\#7](https://github.com/LeMetadatarr/pytmdb/pull/7) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.3a1](https://github.com/LeMetadatarr/pytmdb/tree/0.1.3a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/pytmdb/compare/0.1.2a1...0.1.3a1)
