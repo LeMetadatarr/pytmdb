@@ -37,6 +37,8 @@ No error holds the key or the token in its text, its traceback or its pickle.
 
 ## Example
 
+The output is that of a machine without the variable `TMDB_API_KEY`.
+
 ```python
 from pytmdb import AccessDenied, TMDBClient
 
@@ -49,9 +51,10 @@ except AccessDenied as error:
     print(error)
 ```
 
-Without the variable `TMDB_API_KEY`, the output is:
-
 ```text
 no key
 GET /search/movie: no TMDB API key
 ```
+
+---
+[← Prev](client.md) · [Home](index.md) · [Next →](harvest.md)
