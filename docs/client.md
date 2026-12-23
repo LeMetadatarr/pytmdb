@@ -7,7 +7,7 @@ verify: python ../.github/scripts/check_examples.py
 see: keys.md
 -->
 
-`TMDBClient(api_key=None)` searches films. It has no TV search.
+`TMDBClient(api_key=None, timeout=20)` searches films. It has no TV search.
 
 | Call | Result |
 | :--- | :--- |
@@ -15,7 +15,7 @@ see: keys.md
 | `best_match(title, year=None)` | `(film, confidence)`, or `None` |
 | `is_available()` | `True` when there is a key |
 
-**A failed request gives an empty list, and `best_match` gives `None`.** This is also the result without a key, with a refused key, and when nothing matches. The client does not tell these apart. A request waits 20 seconds at most.
+An empty list, and `None` from `best_match`, mean that TMDB has no match. A search that fails raises an error, also without a key or with a refused key: see [Errors](errors.md). A request waits 20 seconds at most, or the `timeout` of the client.
 
 `best_match` reads the first page. Its confidence is 0.95 for the same title (upper and lower case do not count; `original_title` is not read) and a year that differs by 1 at most, 0.85 for the same title, 0.60 when one title contains the other, and 0.35 otherwise.
 
@@ -34,4 +34,4 @@ An answer with status 200 is used again for 24 hours. `PYTMDB_HTTP_CACHE_TTL` se
 A cache file holds no key. At its first use, the cache deletes files that have a key or cannot be read.
 
 ---
-[← Prev](keys.md) · [Home](index.md) · [Next →](harvest.md)
+[← Prev](keys.md) · [Home](index.md) · [Next →](errors.md)

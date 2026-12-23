@@ -6,7 +6,9 @@ exercised without ever touching the network.
 """
 from __future__ import annotations
 
-from pytmdb import TMDBClient, TMDBMovie
+import pytest
+
+from pytmdb import AccessDenied, TMDBClient, TMDBMovie
 
 _SAMPLE_SEARCH = {
     "page": 1,
@@ -69,6 +71,7 @@ def test_is_available_reflects_api_key():
     assert client2.is_available() is True
 
 
-def test_get_returns_none_without_api_key():
+def test_get_without_api_key_is_access_denied():
     client = TMDBClient(api_key="")
-    assert client._get("/search/movie", query="x") is None
+    with pytest.raises(AccessDenied):
+        client._get("/search/movie", query="x")
