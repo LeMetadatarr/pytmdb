@@ -25,7 +25,7 @@ The extra `hf` installs the Hugging Face publisher. The extra `stealth` installs
 
 ## Example
 
-Each call needs a TMDB key, see [Keys](docs/keys.md). The key and the answer here are made up.
+Each call needs a TMDB key, see [Keys](docs/keys.md). The key and the answer here are made up. With this key, TMDB gives no result and the example prints nothing. With a key of yours, it sends one search request.
 
 ```python
 from pytmdb import TMDBClient

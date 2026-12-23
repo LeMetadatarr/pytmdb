@@ -17,7 +17,7 @@ see: keys.md
 
 **A failed request gives an empty list, and `best_match` gives `None`.** This is also the result without a key, with a refused key, and when nothing matches. The client does not tell these apart. A request waits 20 seconds at most.
 
-`best_match` reads the first page. Its confidence is 0.95 for the same title and a year that differs by 1 at most, 0.85 for the same title, 0.60 when one title contains the other, and 0.35 otherwise.
+`best_match` reads the first page. Its confidence is 0.95 for the same title (upper and lower case do not count; `original_title` is not read) and a year that differs by 1 at most, 0.85 for the same title, 0.60 when one title contains the other, and 0.35 otherwise.
 
 `TMDBMovie` has `id`, `title`, `original_title`, `original_language`, `overview`, `release_date`, `popularity`, `vote_average`, `vote_count`, `poster_path`, `backdrop_path`, `adult` and `year`.
 
