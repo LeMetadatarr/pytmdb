@@ -30,7 +30,7 @@ No error holds the key or the token in its text, its traceback or its pickle.
 
 ## By version
 
-| Case | 0.1.4a1 and earlier | Later |
+| Case | 0.1.4a2 and earlier | Later |
 | :--- | :--- | :--- |
 | No key | Empty list, `None` | `AccessDenied` |
 | Refused key | Empty list, `None` | `AccessDenied` |

@@ -25,10 +25,11 @@ _ATTEMPTS = 3
 
 def _retry_after(response) -> Optional[float]:
     """The ``Retry-After`` of *response* in seconds, given as such or as a date."""
-    value = (response.headers or {}).get("Retry-After")
+    value = (getattr(response, "headers", None) or {}).get("Retry-After")
     if value is None:
         return None
-    if value.strip().isdecimal():
+    value = str(value).strip()  # a reply of the caller can hold a number
+    if value.isdecimal():
         return float(value)
     try:
         return max(parsedate_to_datetime(value).timestamp() - time.time(), 0.0)
@@ -79,7 +80,10 @@ class TMDBClient:
             # ValueError: http.client raises UnicodeEncodeError for a header
             except (OSError, RuntimeError, ValueError) as exc:
                 if isinstance(exc, ValueError):  # a malformed URL or header
-                    if headers:  # the text can quote the token in any form
+                    # the header itself was refused: its text can quote the token
+                    if headers and (isinstance(exc, InvalidHeader)
+                                    or "header value" in str(exc).lower()
+                                    or self.api_key in str(getattr(exc, "object", ""))):
                         raise InvalidHeader(f"{what}: the key cannot be sent") from None
                     if _public_url(str(exc)) != str(exc):
                         raise type(exc)(_public_url(str(exc))) from None
@@ -92,8 +96,9 @@ class TMDBClient:
                 r.raise_for_status()
                 break
             except OSError as exc:
-                wait = _retry_after(r) if r.status_code in (429, 503) else None
-                if r.status_code != 429 or wait is None or wait > MAX_RETRY_WAIT or attempt == _ATTEMPTS:
+                status = getattr(r, "status_code", None)
+                wait = _retry_after(r) if status in (429, 503) else None
+                if status != 429 or wait is None or wait > MAX_RETRY_WAIT or attempt == _ATTEMPTS:
                     raise refused(what, r, exc, wait) from exc
                 time.sleep(wait)
         try:

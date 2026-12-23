@@ -65,7 +65,11 @@ def also(kind: type, error: type) -> type:
         return also(kind, error.__dict__["_joined"])
 
     def reduce(self):
-        return _restore, (kind, error, self.args), self.__dict__
+        state = dict(self.__dict__)
+        for name in ("errno", "strerror"):  # not in __dict__
+            if getattr(self, name, None) is not None:
+                state[name] = getattr(self, name)
+        return _restore, (kind, error, self.args), state
 
     try:
         return type(kind.__name__, (kind, error), {"__reduce__": reduce, "_joined": error})
@@ -81,6 +85,10 @@ def scrub(carrier) -> None:
     requests_held = [getattr(carrier, "request", None)]
     for reply in (response, *getattr(response, "history", [])):
         requests_held.append(getattr(reply, "request", None))
+        requests_held.append(getattr(reply, "_next", None))  # of a redirect loop
+        raw = getattr(reply, "raw", None)
+        if isinstance(getattr(raw, "_request_url", None), str):
+            raw._request_url = _public_url(raw._request_url)
         for name in ("url", "redirect_url"):
             if isinstance(getattr(reply, name, None), str):
                 setattr(reply, name, _public_url(getattr(reply, name)))
@@ -115,11 +123,11 @@ def request_failed(what: str, exc: Exception) -> Unavailable:
 
 def refused(what: str, response, exc: Exception, retry_after: Optional[float]) -> Unavailable:
     """The error for a reply with an HTTP error status."""
-    status = response.status_code
+    status = getattr(response, "status_code", None)
     if isinstance(status, int) and status < 400:
         return request_failed(what, exc)
     scrub(response)
-    denied = status in (401, 403) and "html" not in (response.headers or {}).get("Content-Type", "")
+    denied = status in (401, 403) and "html" not in (getattr(response, "headers", None) or {}).get("Content-Type", "")
     error = also(AccessDenied if denied else Unavailable, type(exc))(
         f"{what}: HTTP {status}", status=status, response=response, retry_after=retry_after)
     if getattr(exc, "code", None) is not None:  # curl_cffi
